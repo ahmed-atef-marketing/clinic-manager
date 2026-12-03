@@ -52,6 +52,8 @@ nav button.on{color:var(--pri);font-weight:700}
 .day{font-weight:700;color:var(--pri);margin:14px 2px 8px}
 .chips{display:flex;gap:6px;margin-bottom:10px}
 .chips button{flex:1;padding:9px 4px;font-size:13px}.chips button.on{background:var(--pri);color:#fff;font-weight:700}
+#pa{display:none}
+@media print{@page{size:A4 landscape;margin:12mm}html,body{background:#fff!important;color:#000!important;padding:0!important}body>*:not(#pa){display:none!important}#pa{display:block!important;color:#000;font-size:12px}#pa h2{margin:0 0 4px}#pa table{width:100%;border-collapse:collapse}#pa th,#pa td{border:1px solid #444;padding:5px 6px;text-align:right;vertical-align:top}#pa th{background:#e6efe8}}
 </style>
 </head>
 <body>
@@ -67,6 +69,7 @@ nav button.on{color:var(--pri);font-weight:700}
   <button data-t="follow">متابعة</button>
   <button data-t="settings">الإعدادات</button>
 </nav>
+<div id="pa"></div>
 <div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
 <input type="file" id="file" accept=".csv,.json,text/csv,application/json,.txt" style="display:none">
 
@@ -77,11 +80,11 @@ var KEY='clinic_v1';
 var SVC={pt:'علاج طبيعي',wl:'تخسيس'};
 var ST={b:'محجوز',d:'تم',n:'لم يحضر',c:'ملغي'};
 var DAYS=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
-var DEF={cc:'20',followDays:14,lastBackup:'',
+var DEF={cc:'20',followDays:14,lastBackup:'',docs:[],
  tplRemind:'أهلاً {name} 👋\nتذكير بموعد جلستك ({service}) يوم {day} {date} الساعة {time}. لو محتاج تغيّر الميعاد قولنا. 🙏',
  tplFollow:'أهلاً {name} 👋\nعاملين إيه؟ عايزين نطمن عليك ونحجزلك الجلسة الجاية. تحب نحدد ميعاد؟ 💪'};
 var S={patients:[],appts:[],settings:JSON.parse(JSON.stringify(DEF))};
-var tab='today',range='all';
+var tab='today',range='all',docF='';
 
 function load(){try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);S.patients=o.patients||[];S.appts=o.appts||[];S.settings=Object.assign({},DEF,o.settings||{})}}catch(e){}}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){alert('تعذر الحفظ على الجهاز. خد نسخة احتياطية فوراً.')}}
@@ -94,6 +97,10 @@ function parse(s){var m=/^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s||'');return m?new
 function today(){var d=new Date();return new Date(d.getFullYear(),d.getMonth(),d.getDate())}
 function addDays(d,n){return new Date(d.getFullYear(),d.getMonth(),d.getDate()+n)}
 function dayName(s){var d=parse(s);return d?DAYS[d.getDay()]:''}
+function D(id){for(var i=0;i<(S.settings.docs||[]).length;i++)if(S.settings.docs[i].id===id)return S.settings.docs[i]}
+function dname(id){var d=D(id);return d?d.name:''}
+function docOpts(sel,any){return (any?'<option value="">'+any+'</option>':'')+(S.settings.docs||[]).map(function(d){return'<option value="'+d.id+'"'+(d.id===sel?' selected':'')+'>'+esc(d.name)+'</option>'}).join('')}
+function prevDone(pid,date){var m=null;S.appts.forEach(function(a){if(a.pid===pid&&a.status==='d'&&a.date<date&&(!m||(a.date+a.time)>(m.date+m.time)))m=a});return m}
 function P(id){for(var i=0;i<S.patients.length;i++)if(S.patients[i].id===id)return S.patients[i]}
 function waNum(p){
   var d=String(p||'').replace(/[٠-٩]/g,function(c){return'٠١٢٣٤٥٦٧٨٩'.indexOf(c)}).replace(/[^\d+]/g,'');
@@ -116,7 +123,7 @@ function apptHtml(a,showDate){
   var link=waLink(p,S.settings.tplRemind,a);
   var cls={b:'i',d:'ok',n:'b',c:'w'}[a.status];
   var h='<div class="item" data-aid="'+a.id+'"><div class="row"><div><div class="name">'+esc(a.time)+' • '+esc(p.name)+'</div>'+
-  '<div class="sub">'+SVC[a.svc]+(showDate?' • '+dayName(a.date)+' '+a.date:'')+(a.note?' • '+esc(a.note):'')+'</div>'+
+  '<div class="sub">'+SVC[a.svc]+(a.doc?' • د. '+esc(dname(a.doc)):'')+(showDate?' • '+dayName(a.date)+' '+a.date:'')+(a.note?' • '+esc(a.note):'')+'</div>'+(p.problem?'<div class="sub">الحالة: '+esc(p.problem)+'</div>':'')+(a.res?'<div class="sub">تم في الجلسة: '+esc(a.res)+'</div>':'')+
   '<div class="sub" dir="ltr" style="text-align:right">'+esc(p.phone||'—')+'</div></div><span class="badge '+cls+'">'+ST[a.status]+'</span></div>';
   var rem=remaining(p);if(rem!==null)h+='<div class="sub">متبقي من الباقة: '+rem+' جلسة'+(a.reminded?' • آخر تذكير '+esc(a.reminded):'')+'</div>';
   else if(a.reminded)h+='<div class="sub">آخر تذكير '+esc(a.reminded)+'</div>';
@@ -127,10 +134,11 @@ function patHtml(p){
   var rem=remaining(p),nb=nextBooked(p.id),ld=lastDone(p.id),link=waLink(p,S.settings.tplFollow);
   return'<div class="item" data-pid="'+p.id+'"><div class="row"><div><div class="name">'+esc(p.name)+'</div>'+
   '<div class="sub" dir="ltr" style="text-align:right">'+esc(p.phone||'—')+'</div>'+
-  '<div class="sub">'+SVC[p.svc]+(rem!==null?' • متبقي '+rem+' جلسة':'')+'</div>'+
+  '<div class="sub">'+SVC[p.svc]+(p.doc?' • د. '+esc(dname(p.doc)):'')+(rem!==null?' • متبقي '+rem+' جلسة':'')+'</div>'+(p.problem?'<div class="sub">الحالة: '+esc(p.problem)+'</div>':'')+
   '<div class="sub">آخر جلسة: '+(ld||'—')+' • الجاية: '+(nb||'غير محجوز')+'</div></div>'+(rem!==null&&rem<=1?'<span class="badge b">الباقة تخلص</span>':'')+'</div>'+
   '<div class="acts two"><button class="pri" data-a="book">📅 حجز</button>'+(link?'<a href="'+link+'" target="_blank" rel="noopener" data-a="wafollow">💬 متابعة</a>':'<button disabled>لا يوجد رقم</button>')+'<button data-a="editp">⋯</button></div></div>'}
 
+function docBar(){if(!(S.settings.docs||[]).length)return'<div class="banner">ضيف الأطباء من الإعدادات عشان تحجز لكل دكتور.</div>';return'<select data-docf style="margin-bottom:10px">'+docOpts(docF,'كل الأطباء')+'</select>'}
 function render(){
   var navs=document.querySelectorAll('nav button');for(var i=0;i<navs.length;i++)navs[i].className=navs[i].dataset.t===tab?'on':'';
   var h='',lb=S.settings.lastBackup,old=!lb||(today()-parse(lb))/86400000>7;
@@ -138,8 +146,8 @@ function render(){
   if((S.patients.length||S.appts.length)&&old)h+='<div class="banner">⚠️ البيانات محفوظة على جهازك بس. '+(lb?'آخر نسخة احتياطية '+lb+'.':'لسه ماعملتش نسخة احتياطية.')+' روح الإعدادات واضغط «نسخة احتياطية».</div>';
   var t=fmt(today());
   if(tab==='today'){
-    var l=S.appts.filter(function(a){return a.date===t&&a.status!=='c'&&matchQ(P(a.pid))}).sort(cmpA);
-    h+='<div class="row" style="margin-bottom:10px"><div class="day" style="margin:0">'+dayName(t)+' '+t+'</div><button class="pri" data-a="newbook">➕ حجز</button></div>';
+    var l=S.appts.filter(function(a){return a.date===t&&a.status!=='c'&&(!docF||a.doc===docF)&&matchQ(P(a.pid))}).sort(cmpA);
+    h+=docBar();h+='<div class="row" style="margin-bottom:10px"><div class="day" style="margin:0">'+dayName(t)+' '+t+'</div><button class="pri" data-a="newbook">➕ حجز</button></div>';
     var c={b:0,d:0,n:0};l.forEach(function(a){if(c[a.status]!==undefined)c[a.status]++});
     h+='<div class="sub" style="margin-bottom:10px">'+l.length+' موعد • تم '+c.d+' • لسه '+c.b+' • لم يحضر '+c.n+'</div>';
     h+=l.length?l.map(function(a){return apptHtml(a,false)}).join(''):'<div class="empty">مفيش مواعيد النهاردة</div>';
@@ -147,8 +155,8 @@ function render(){
     var tm=fmt(addDays(today(),1)),days=range==='tom'?1:(range==='week'?7:30);
     var end=fmt(addDays(today(),range==='tom'?1:days));
     var from=range==='tom'?tm:t;
-    var l2=S.appts.filter(function(a){return a.status==='b'&&a.date>=from&&a.date<=end&&matchQ(P(a.pid))}).sort(cmpA);
-    h+='<div class="chips"><button data-r="tom" class="'+(range==='tom'?'on':'')+'">بكرة</button><button data-r="week" class="'+(range==='week'?'on':'')+'">7 أيام</button><button data-r="all" class="'+(range==='all'?'on':'')+'">30 يوم</button></div>';
+    var l2=S.appts.filter(function(a){return a.status==='b'&&a.date>=from&&a.date<=end&&(!docF||a.doc===docF)&&matchQ(P(a.pid))}).sort(cmpA);
+    h+=docBar();h+='<div style="margin-bottom:10px"><button class="pri" style="width:100%" data-a="expdoc">📤 شيت لدكتور (Excel أو PDF)</button></div>';h+='<div class="chips"><button data-r="tom" class="'+(range==='tom'?'on':'')+'">بكرة</button><button data-r="week" class="'+(range==='week'?'on':'')+'">7 أيام</button><button data-r="all" class="'+(range==='all'?'on':'')+'">30 يوم</button></div>';
     var last='';
     h+=l2.length?l2.map(function(a){var x='';if(a.date!==last){x='<div class="day">'+dayName(a.date)+' '+a.date+'</div>';last=a.date}return x+apptHtml(a,false)}).join(''):'<div class="empty">مفيش حجوزات في الفترة دي</div>';
     if(range==='tom'&&l2.length)h+='<div class="hint">اضغط «تذكير» تحت كل موعد لتبعت رسالة واتساب جاهزة.</div>';
@@ -167,7 +175,7 @@ function render(){
 
 function renderSettings(){
   var s=S.settings;
-  $('main').innerHTML='<div class="card"><h3>رسائل الواتساب</h3><div class="hint">المتغيرات: {name} الاسم، {service} الخدمة، {day} اليوم، {date} التاريخ، {time} الساعة.</div>'+
+  $('main').innerHTML='<div class="card"><h3>الأطباء</h3>'+(s.docs||[]).map(function(d){return'<div class="row" style="margin-bottom:8px"><div>د. '+esc(d.name)+'</div><button class="bad" data-deld="'+d.id+'" style="padding:8px 12px">حذف</button></div>'}).join('')+'<div class="g2" style="grid-template-columns:1fr auto"><input id="newdoc" placeholder="اسم الدكتور"><button class="pri" data-a="adddoc">إضافة</button></div><div class="btns"><button data-a="expdoc">📤 شيت لدكتور (Excel أو PDF)</button></div><div class="hint">حذف دكتور بيفضل مواعيده القديمة من غير اسم دكتور.</div></div><div class="card"><h3>رسائل الواتساب</h3><div class="hint">المتغيرات: {name} الاسم، {service} الخدمة، {day} اليوم، {date} التاريخ، {time} الساعة.</div>'+
   '<label>رسالة تذكير بالموعد</label><textarea data-tpl="tplRemind">'+esc(s.tplRemind)+'</textarea>'+
   '<label>رسالة المتابعة</label><textarea data-tpl="tplFollow">'+esc(s.tplFollow)+'</textarea>'+
   '<label>كود الدولة للأرقام اللي بتبدأ بصفر</label><input inputmode="numeric" data-cc value="'+esc(s.cc)+'"><div class="hint">20 = مصر، 966 = السعودية.</div>'+
@@ -177,9 +185,9 @@ function renderSettings(){
   '<div class="btns"><button data-a="restore">⬆️ استرجاع نسخة احتياطية</button></div>'+
   '<div class="hint">النسخة الاحتياطية فيها المرضى والمواعيد والإعدادات. الاسترجاع بيدمج مع الموجود من غير تكرار. آخر نسخة: '+(s.lastBackup||'لا يوجد')+'</div>'+
   '<div class="btns"><button data-a="expcsv">تصدير المرضى CSV</button><button data-a="impcsv">استيراد مرضى CSV</button></div>'+
-  '<div class="hint">أعمدة CSV: الاسم، الموبايل، الخدمة (علاج طبيعي / تخسيس)، عدد جلسات الباقة. الاستيراد بيتطابق بالموبايل ومبيكررش.</div>'+
+  '<div class="hint">أعمدة CSV: الاسم، الموبايل، الخدمة (علاج طبيعي / تخسيس)، عدد جلسات الباقة، نوع الحالة. الاستيراد بيتطابق بالموبايل ومبيكررش.</div>'+
   '<div class="btns"><button data-a="tmpl">تحميل ملف نموذج فاضي</button></div></div>'+
-  '<div class="card"><h3>الخصوصية</h3><div class="hint">بيانات المرضى والمواعيد محفوظة داخل المتصفح على جهازك فقط. مش بتترفع على أي سيرفر. لو مسحت بيانات سفاري بتتمسح، فاعمل نسخة احتياطية كل أسبوع. على الآيفون: مشاركة ثم «إضافة إلى الشاشة الرئيسية». ملحوظة: ما تكتبش تفاصيل طبية حساسة في الملاحظات.</div>'+
+  '<div class="card"><h3>الخصوصية</h3><div class="hint">بيانات المرضى والمواعيد محفوظة داخل المتصفح على جهازك فقط. مش بتترفع على أي سيرفر. لو مسحت بيانات سفاري بتتمسح، فاعمل نسخة احتياطية كل أسبوع. على الآيفون: مشاركة ثم «إضافة إلى الشاشة الرئيسية». ملحوظة: التطبيق بيحفظ نوع الحالة وما تم في الجلسات، وده بيانات صحية حساسة. شيت Excel بيبقى فيه أسماء وحالات، فابعته للدكتور المعني بس. الموبايل مش بيتضاف للشيت.</div>'+
   '<div class="btns"><button class="bad" data-a="wipe">🗑️ مسح كل البيانات من الجهاز</button></div></div>'}
 
 /* modal + forms */
@@ -192,34 +200,34 @@ function patForm(p){
   '<label>الاسم</label><input id="p_name" value="'+esc(p.name)+'">'+
   '<label>رقم الموبايل</label><input id="p_phone" inputmode="tel" dir="ltr" style="text-align:right" value="'+esc(p.phone)+'" placeholder="01012345678">'+
   '<label>الخدمة</label><select id="p_svc">'+svcOpts(p.svc)+'</select>'+
-  '<label>عدد جلسات الباقة (اختياري)</label><input id="p_total" inputmode="numeric" value="'+esc(p.total)+'" placeholder="مثلاً 10"><div class="hint">المتبقي = عدد الجلسات − الجلسات اللي اتعلمت «تم». لتجديد الباقة زوّد العدد.</div>'+
+  '<label>نوع الحالة / المشكلة</label><input id="p_prob" value="'+esc(p.problem)+'" placeholder="مثلاً: ألم أسفل الظهر">'+'<label>الدكتور المسؤول</label><select id="p_doc">'+docOpts(p.doc,'بدون')+'</select>'+'<label>عدد جلسات الباقة (اختياري)</label><input id="p_total" inputmode="numeric" value="'+esc(p.total)+'" placeholder="مثلاً 10"><div class="hint">المتبقي = عدد الجلسات − الجلسات اللي اتعلمت «تم». لتجديد الباقة زوّد العدد.</div>'+
   '<label>ملاحظة (اختياري)</label><input id="p_note" value="'+esc(p.note)+'">'+
   '<div class="btns"><button class="pri" id="p_save">حفظ</button><button id="p_cancel">إلغاء</button></div>'+
   (n?'':'<div class="btns"><button class="bad" id="p_del">حذف المريض وكل مواعيده</button></div>'));
   $('p_cancel').onclick=closeM;
   $('p_save').onclick=function(){var name=$('p_name').value.trim();if(!name){alert('اكتب الاسم');return}
-    var o=n?{id:uid()}:p;o.name=name;o.phone=$('p_phone').value.trim();o.svc=$('p_svc').value;o.total=$('p_total').value.replace(/\D/g,'');o.note=$('p_note').value.trim();
+    var o=n?{id:uid()}:p;o.name=name;o.phone=$('p_phone').value.trim();o.svc=$('p_svc').value;o.total=$('p_total').value.replace(/\D/g,'');o.note=$('p_note').value.trim();o.problem=$('p_prob').value.trim();o.doc=$('p_doc').value;
     if(n)S.patients.push(o);save();closeM();render()};
   if(!n)$('p_del').onclick=function(){if(confirm('تحذف '+p.name+' وكل مواعيده؟')){S.patients=S.patients.filter(function(x){return x.id!==p.id});S.appts=S.appts.filter(function(a){return a.pid!==p.id});save();closeM();render()}}}
 function bookForm(pid,a){
   if(!S.patients.length){alert('أضف مريض الأول من تبويب المرضى');return}
   var n=!a;a=a||{pid:pid,date:fmt(addDays(today(),pid?1:0)),time:'12:00',status:'b'};
-  var p=P(a.pid);a.svc=a.svc||(p?p.svc:'pt');
+  var p=P(a.pid);a.svc=a.svc||(p?p.svc:'pt');a.doc=a.doc||(p?p.doc:'')||'';
   var opts='<option value="">اختار المريض</option>'+S.patients.slice().sort(function(x,y){return x.name.localeCompare(y.name,'ar')}).map(function(x){return'<option value="'+x.id+'"'+(x.id===a.pid?' selected':'')+'>'+esc(x.name)+'</option>'}).join('');
   openM('<h3 style="margin-top:0">'+(n?'حجز موعد':'تعديل موعد')+'</h3>'+
   '<label>المريض</label><select id="b_p">'+opts+'</select>'+
   '<div class="g2"><div><label>التاريخ</label><input id="b_d" type="date" value="'+esc(a.date)+'"></div><div><label>الساعة</label><input id="b_t" type="time" value="'+esc(a.time)+'"></div></div>'+
-  '<label>الخدمة</label><select id="b_s">'+svcOpts(a.svc)+'</select>'+
-  '<label>ملاحظة (اختياري)</label><input id="b_n" value="'+esc(a.note)+'">'+
+  '<label>الدكتور</label><select id="b_doc">'+docOpts(a.doc,'بدون')+'</select>'+'<label>الخدمة</label><select id="b_s">'+svcOpts(a.svc)+'</select>'+
+  '<label>ملاحظة (اختياري)</label><input id="b_n" value="'+esc(a.note)+'">'+'<label>ما تم في الجلسة / التمارين</label><textarea id="b_res">'+esc(a.res)+'</textarea>'+
   '<div class="hint" id="b_w" style="color:#92400e"></div>'+
   '<div class="btns"><button class="pri" id="b_save">حفظ</button><button id="b_cancel">إلغاء</button></div>'+
   (n?'':'<div class="btns"><button class="bad" id="b_del">حذف الموعد</button></div>'));
-  function chk(){var d=$('b_d').value,t=$('b_t').value;var c=S.appts.filter(function(x){return x.id!==a.id&&x.date===d&&x.time===t&&x.status==='b'}).length;$('b_w').textContent=c?'⚠️ فيه موعد تاني محجوز في نفس الوقت':''}
-  $('b_d').onchange=chk;$('b_t').onchange=chk;chk();
-  $('b_p').onchange=function(){var x=P(this.value);if(x)$('b_s').value=x.svc};
+  function chk(){var d=$('b_d').value,t=$('b_t').value;var c=S.appts.filter(function(x){return x.id!==a.id&&x.date===d&&x.time===t&&x.status==='b'&&x.doc===$('b_doc').value}).length;$('b_w').textContent=c?'⚠️ الدكتور ده عنده موعد تاني محجوز في نفس الوقت':''}
+  $('b_d').onchange=chk;$('b_t').onchange=chk;$('b_doc').onchange=chk;chk();
+  $('b_p').onchange=function(){var x=P(this.value);if(x){$('b_s').value=x.svc;$('b_doc').value=x.doc||'';chk()}};
   $('b_cancel').onclick=closeM;
   $('b_save').onclick=function(){var pid2=$('b_p').value;if(!pid2){alert('اختار المريض');return}if(!$('b_d').value||!$('b_t').value){alert('حدد التاريخ والساعة');return}
-    var o=n?{id:uid(),status:'b'}:a;o.pid=pid2;o.date=$('b_d').value;o.time=$('b_t').value;o.svc=$('b_s').value;o.note=$('b_n').value.trim();
+    var o=n?{id:uid(),status:'b'}:a;o.pid=pid2;o.date=$('b_d').value;o.time=$('b_t').value;o.svc=$('b_s').value;o.note=$('b_n').value.trim();o.res=$('b_res').value.trim();o.doc=$('b_doc').value;
     if(!n&&(o.date!==a.date||o.time!==a.time))o.reminded='';
     if(n)S.appts.push(o);save();closeM();render()};
   if(!n)$('b_del').onclick=function(){if(confirm('تحذف الموعد؟')){S.appts=S.appts.filter(function(x){return x.id!==a.id});save();closeM();render()}}}
@@ -234,23 +242,23 @@ function parseCsv(t){t=t.replace(/^\ufeff/,'');var l0=t.split('\n')[0],sep=(l0.s
     else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(f);f='';if(row.some(function(x){return x.trim()}))rows.push(row);row=[]}
     else f+=c}
   row.push(f);if(row.some(function(x){return x.trim()}))rows.push(row);return rows}
-function download(name,text,type){var b=new Blob([text],{type:type||'text/csv;charset=utf-8'});var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1000)}
+function download(name,text,type){var b=(text instanceof Blob)?text:new Blob([text],{type:type||'text/csv;charset=utf-8'});var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1000)}
 function normSvc(s){s=String(s||'');return/تخس|وزن|weight|wl/i.test(s)?'wl':'pt'}
 var importMode='';
 function impCsv(text){
   var rows=parseCsv(text);if(rows.length<2){alert('الملف فاضي');return}
   var hd=rows[0].map(function(x){return x.trim().toLowerCase()});
   function col(rx,d){for(var i=0;i<hd.length;i++)if(rx.test(hd[i]))return i;return d}
-  var ci={n:col(/اسم|name/,0),p:col(/موبايل|رقم|هاتف|phone|mobile/,1),s:col(/خدمة|service/,2),t:col(/جلسات|باقة|total|sessions/,3)};
+  var ci={n:col(/اسم|name/,0),p:col(/موبايل|رقم|هاتف|phone|mobile/,1),s:col(/خدمة|service/,2),t:col(/جلسات|باقة|total|sessions/,3),m:col(/مشكلة|حالة|problem/,4)};
   var by={};S.patients.forEach(function(p){if(p.phone)by[waNum(p.phone)]=p});
   var dups=0;rows.slice(1).forEach(function(r){var ph=(r[ci.p]||'').trim();if(ph&&by[waNum(ph)])dups++});
   var upd=dups?confirm('فيه '+dups+' مريض رقمهم موجود بالفعل.\nموافق = تحديث بياناتهم\nإلغاء = تخطيهم (من غير تكرار)'):false;
   var add=0,u=0,sk=0;
   rows.slice(1).forEach(function(r){var name=(r[ci.n]||'').trim();if(!name){sk++;return}
-    var phone=(r[ci.p]||'').trim(),svc=normSvc(r[ci.s]),tot=String(r[ci.t]||'').replace(/\D/g,'');
+    var phone=(r[ci.p]||'').trim(),svc=normSvc(r[ci.s]),tot=String(r[ci.t]||'').replace(/\D/g,''),prob=(r[ci.m]||'').trim();
     var ex=phone&&by[waNum(phone)];
-    if(ex){if(upd){ex.name=name;ex.svc=svc;if(tot)ex.total=tot;u++}else sk++}
-    else{var p={id:uid(),name:name,phone:phone,svc:svc,total:tot};S.patients.push(p);if(phone)by[waNum(phone)]=p;add++}});
+    if(ex){if(upd){ex.name=name;ex.svc=svc;if(tot)ex.total=tot;if(prob)ex.problem=prob;u++}else sk++}
+    else{var p={id:uid(),name:name,phone:phone,svc:svc,total:tot,problem:prob};S.patients.push(p);if(phone)by[waNum(phone)]=p;add++}});
   save();render();alert('تم: '+add+' جديد، '+u+' تحديث، '+sk+' تم تخطيه')}
 function restore(text){
   var o;try{o=JSON.parse(text)}catch(e){alert('الملف مش نسخة احتياطية صحيحة');return}
@@ -259,15 +267,71 @@ function restore(text){
   var pa=0,aa=0;
   o.patients.forEach(function(p){if(!ids[p.id]){S.patients.push(p);pa++}});
   (o.appts||[]).forEach(function(a){if(!aids[a.id]){S.appts.push(a);aa++}});
-  if(!S.settings.lastBackup&&o.settings)S.settings=Object.assign({},DEF,o.settings);
+  if(o.settings&&o.settings.docs){var di={};(S.settings.docs||[]).forEach(function(d){di[d.id]=1});o.settings.docs.forEach(function(d){if(!di[d.id]){S.settings.docs=S.settings.docs||[];S.settings.docs.push(d)}})}
+  if(!S.settings.lastBackup&&o.settings){var dk=S.settings.docs;S.settings=Object.assign({},DEF,o.settings);S.settings.docs=dk}
   save();render();alert('تم الاسترجاع: '+pa+' مريض، '+aa+' موعد')}
 
+function doneForm(a){var p=P(a.pid);
+  openM('<h3 style="margin-top:0">تم: '+esc(p.name)+'</h3><label>ما تم في الجلسة / التمارين (اختياري)</label><textarea id="d_res">'+esc(a.res)+'</textarea><div class="btns"><button class="ok" id="d_ok">حفظ وتعليم «تم»</button><button id="d_cancel">إلغاء</button></div>');
+  $('d_cancel').onclick=closeM;$('d_ok').onclick=function(){a.res=$('d_res').value.trim();a.status='d';save();closeM();render()}}
+/* xlsx export */
+var CT=(function(){var t=[],c,n,k;for(n=0;n<256;n++){c=n;for(k=0;k<8;k++)c=c&1?(0xEDB88320^(c>>>1)):(c>>>1);t[n]=c>>>0}return t})();
+function crc(b){var c=0xFFFFFFFF;for(var i=0;i<b.length;i++)c=CT[(c^b[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+function u8(s){return new TextEncoder().encode(s)}
+function zip(files){var parts=[],cen=[],off=0;
+  files.forEach(function(f){var nm=u8(f.n),d=u8(f.d),cr=crc(d);
+    var h=new DataView(new ArrayBuffer(30));h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(8,0,true);h.setUint16(10,0,true);h.setUint16(12,0x21,true);h.setUint32(14,cr,true);h.setUint32(18,d.length,true);h.setUint32(22,d.length,true);h.setUint16(26,nm.length,true);h.setUint16(28,0,true);
+    parts.push(new Uint8Array(h.buffer),nm,d);
+    var c=new DataView(new ArrayBuffer(46));c.setUint32(0,0x02014b50,true);c.setUint16(4,20,true);c.setUint16(6,20,true);c.setUint16(8,0x0800,true);c.setUint16(10,0,true);c.setUint16(12,0,true);c.setUint16(14,0x21,true);c.setUint32(16,cr,true);c.setUint32(20,d.length,true);c.setUint32(24,d.length,true);c.setUint16(28,nm.length,true);c.setUint32(42,off,true);
+    cen.push(new Uint8Array(c.buffer),nm);off+=30+nm.length+d.length});
+  var cs=0;cen.forEach(function(x){cs+=x.length});
+  var e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,files.length,true);e.setUint16(10,files.length,true);e.setUint32(12,cs,true);e.setUint32(16,off,true);
+  return new Blob(parts.concat(cen,[new Uint8Array(e.buffer)]),{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
+function xe(v){return String(v==null?'':v).replace(/[&<>]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;'}[c]}).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g,'')}
+function colL(i){return String.fromCharCode(65+i)}
+function xlsx(rows,sheetName){
+  var sd=rows.map(function(r,ri){return'<row r="'+(ri+1)+'">'+r.map(function(v,ci){return'<c r="'+colL(ci)+(ri+1)+'" t="inlineStr"'+(ri===0?' s="1"':'')+'><is><t xml:space="preserve">'+xe(v)+'</t></is></c>'}).join('')+'</row>'}).join('');
+  var widths=[12,8,22,18,12,14,40,14];
+  var cols='<cols>'+rows[0].map(function(_,i){return'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+(widths[i]||16)+'" customWidth="1"/>'}).join('')+'</cols>';
+  var X='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
+  return zip([
+   {n:'[Content_Types].xml',d:X+'<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>'},
+   {n:'_rels/.rels',d:X+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'},
+   {n:'xl/workbook.xml',d:X+'<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="'+xe(sheetName).slice(0,30)+'" sheetId="1" r:id="rId1"/></sheets></workbook>'},
+   {n:'xl/_rels/workbook.xml.rels',d:X+'<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'},
+   {n:'xl/styles.xml',d:X+'<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="2"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"><alignment wrapText="1" vertical="top"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'},
+   {n:'xl/worksheets/sheet1.xml',d:X+'<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView rightToLeft="1" workbookViewId="0"/></sheetViews>'+cols+'<sheetData>'+sd+'</sheetData></worksheet>'}])}
+function expForm(){
+  var docs=S.settings.docs||[];if(!docs.length){alert('ضيف الأطباء من الإعدادات الأول');return}
+  openM('<h3 style="margin-top:0">شيت لدكتور</h3><label>الدكتور</label><select id="x_doc">'+docOpts(docF)+'</select>'+
+   '<div class="g2"><div><label>من</label><input id="x_f" type="date" value="'+fmt(today())+'"></div><div><label>إلى</label><input id="x_t" type="date" value="'+fmt(addDays(today(),7))+'"></div></div>'+
+   '<div class="hint">الشيت فيه: التاريخ، الساعة، اسم المريض، نوع الحالة، الخدمة، تاريخ آخر جلسة قبلها، وما تم فيها من تمارين. من غير رقم الموبايل. المواعيد الملغية مش بتظهر.</div>'+
+   '<div class="btns"><button class="pri" id="x_go">📊 Excel</button><button class="pri" id="x_pdf">📄 PDF</button></div><div class="btns"><button id="x_cancel">إلغاء</button></div><div class="hint">PDF: هتفتح شاشة الطباعة، اختار «حفظ كـ PDF» أو شارك من آيفون (اضغط مشاركة ثم احفظ في الملفات أو ابعتها واتساب).</div>');
+  $('x_cancel').onclick=closeM;
+  $('x_pdf').onclick=function(){exportDoc('pdf')};$('x_go').onclick=function(){exportDoc('xlsx')};
+  function exportDoc(kind){var did=$('x_doc').value,f=$('x_f').value,t=$('x_t').value;if(!did||!f||!t){alert('اختار الدكتور والتواريخ');return}
+    var l=S.appts.filter(function(a){return a.doc===did&&a.status!=='c'&&a.date>=f&&a.date<=t}).sort(cmpA);
+    if(!l.length){alert('مفيش مواعيد لدكتور ده في الفترة دي');return}
+    var rows=[['التاريخ','الساعة','اسم المريض','نوع الحالة','الخدمة','آخر جلسة سابقة','ما تم في آخر جلسة / التمارين','حالة الموعد']];
+    l.forEach(function(a){var p=P(a.pid);if(!p)return;var pv=prevDone(a.pid,a.date);rows.push([dayName(a.date)+' '+a.date,a.time,p.name,p.problem||'',SVC[a.svc],pv?pv.date:'—',pv?(pv.res||'—'):'—',ST[a.status]])});
+    if(kind==='pdf'){printDoc(rows,dname(did),f,t);closeM();return}
+    var name='clinic-'+dname(did).replace(/[^\w\u0600-\u06FF]+/g,'_')+'-'+f+'.xlsx';
+    var blob=xlsx(rows,'د. '+dname(did));
+    var file=null;try{file=new File([blob],name,{type:blob.type})}catch(e){}
+    if(file&&navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file],title:name}).catch(function(){})}
+    else download(name,blob,null);
+    closeM()}}
+function printDoc(rows,doc,f,t){var pa=$('pa');
+  pa.innerHTML='<h2>جدول مواعيد د. '+esc(doc)+'</h2><div style="margin-bottom:8px">من '+esc(f)+' إلى '+esc(t)+'</div><table><thead><tr>'+rows[0].map(function(h){return'<th>'+esc(h)+'</th>'}).join('')+'</tr></thead><tbody>'+rows.slice(1).map(function(r){return'<tr>'+r.map(function(c){return'<td>'+esc(c)+'</td>'}).join('')+'</tr>'}).join('')+'</tbody></table>';
+  var done=function(){pa.innerHTML='';window.removeEventListener('afterprint',done)};window.addEventListener('afterprint',done);
+  setTimeout(function(){window.print()},150)}
 /* events */
 function setStatus(a,s){a.status=s;save();render()}
 document.addEventListener('click',function(e){
   var t=e.target;
   if(t.id==='modal'){closeM();return}
   var nb=t.closest&&t.closest('nav button');if(nb){tab=nb.dataset.t;render();window.scrollTo(0,0);return}
+  var dd=t.closest&&t.closest('[data-deld]');if(dd){if(confirm('تحذف الدكتور؟')){S.settings.docs=S.settings.docs.filter(function(x){return x.id!==dd.dataset.deld});if(docF===dd.dataset.deld)docF='';save();render()}return}
   var rb=t.closest&&t.closest('[data-r]');if(rb){range=rb.dataset.r;render();return}
   var b=t.closest&&t.closest('[data-a]');if(!b)return;var act=b.dataset.a;
   var ai=b.closest('.item'),a=null,p=null;
@@ -278,7 +342,9 @@ document.addEventListener('click',function(e){
   else if(act==='addp')patForm();
   else if(act==='editp')patForm(p);
   else if(act==='edita'||act==='resched')bookForm(a.pid,a);
-  else if(act==='done')setStatus(a,a.status==='d'?'b':'d');
+  else if(act==='done'){if(a.status==='d')setStatus(a,'b');else doneForm(a)}
+  else if(act==='expdoc')expForm()
+  else if(act==='adddoc'){var nm=$('newdoc').value.trim();if(nm){S.settings.docs=S.settings.docs||[];S.settings.docs.push({id:uid(),name:nm.replace(/^د\.?\s*/,'')});save();render()}}
   else if(act==='noshow')setStatus(a,a.status==='n'?'b':'n');
   else if(act==='cancel'){if(confirm('تلغي الموعد؟'))setStatus(a,'c')}
   else if(act==='wa'){a.reminded=fmt(today());save();setTimeout(render,300)}
@@ -286,12 +352,13 @@ document.addEventListener('click',function(e){
   else if(act==='bk'){download('clinic-backup-'+fmt(today())+'.json',JSON.stringify(S),'application/json');S.settings.lastBackup=fmt(today());save();render()}
   else if(act==='restore'){importMode='json';$('file').click()}
   else if(act==='impcsv'){importMode='csv';$('file').click()}
-  else if(act==='expcsv')download('clinic-patients-'+fmt(today())+'.csv',toCsv([['الاسم','الموبايل','الخدمة','عدد جلسات الباقة']].concat(S.patients.map(function(p){return[p.name,p.phone,SVC[p.svc],p.total||'']}))));
-  else if(act==='tmpl')download('clinic-template.csv',toCsv([['الاسم','الموبايل','الخدمة','عدد جلسات الباقة'],['مثال سارة','01012345678','علاج طبيعي','10']]));
+  else if(act==='expcsv')download('clinic-patients-'+fmt(today())+'.csv',toCsv([['الاسم','الموبايل','الخدمة','عدد جلسات الباقة','نوع الحالة']].concat(S.patients.map(function(p){return[p.name,p.phone,SVC[p.svc],p.total||'',p.problem||'']}))));
+  else if(act==='tmpl')download('clinic-template.csv',toCsv([['الاسم','الموبايل','الخدمة','عدد جلسات الباقة','نوع الحالة'],['مثال سارة','01012345678','علاج طبيعي','10','ألم أسفل الظهر']]));
   else if(act==='wipe'){if(confirm('هتمسح كل المرضى والمواعيد والإعدادات من الجهاز. متأكد؟')&&confirm('آخر تأكيد: عملت نسخة احتياطية؟')){localStorage.removeItem(KEY);S={patients:[],appts:[],settings:JSON.parse(JSON.stringify(DEF))};render()}}
 });
 document.addEventListener('input',function(e){
   var t=e.target;if(t.id==='q'){render();return}
+  if(t.hasAttribute&&t.hasAttribute('data-docf')){docF=t.value;render();return}
   if(t.dataset&&t.dataset.tpl){S.settings[t.dataset.tpl]=t.value;save()}
   else if(t.hasAttribute&&t.hasAttribute('data-cc')){S.settings.cc=t.value.replace(/\D/g,'')||'20';save()}
   else if(t.hasAttribute&&t.hasAttribute('data-fd')){S.settings.followDays=+t.value.replace(/\D/g,'')||14;save()}
