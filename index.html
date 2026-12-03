@@ -100,7 +100,9 @@ function dayName(s){var d=parse(s);return d?DAYS[d.getDay()]:''}
 function D(id){for(var i=0;i<(S.settings.docs||[]).length;i++)if(S.settings.docs[i].id===id)return S.settings.docs[i]}
 function dname(id){var d=D(id);return d?d.name:''}
 function docOpts(sel,any){return (any?'<option value="">'+any+'</option>':'')+(S.settings.docs||[]).map(function(d){return'<option value="'+d.id+'"'+(d.id===sel?' selected':'')+'>'+esc(d.name)+'</option>'}).join('')}
-function prevDone(pid,date){var m=null;S.appts.forEach(function(a){if(a.pid===pid&&a.status==='d'&&a.date<date&&(!m||(a.date+a.time)>(m.date+m.time)))m=a});return m}
+function dname2(id){var l=(window.__alld||S.settings.docs||[]);for(var i=0;i<l.length;i++)if(l[i].id===id)return l[i].name;return''}
+function ALL(){return S.appts}
+function prevDone(pid,date){var m=null;ALL().forEach(function(a){if(a.pid===pid&&a.status==='d'&&a.date<date&&(!m||(a.date+a.time)>(m.date+m.time)))m=a});return m}
 function P(id){for(var i=0;i<S.patients.length;i++)if(S.patients[i].id===id)return S.patients[i]}
 function waNum(p){
   var d=String(p||'').replace(/[٠-٩]/g,function(c){return'٠١٢٣٤٥٦٧٨٩'.indexOf(c)}).replace(/[^\d+]/g,'');
@@ -110,10 +112,10 @@ function fill(t,p,a){return t.replace(/\{name\}/g,p.name).replace(/\{service\}/g
 function waLink(p,tpl,a){var n=waNum(p.phone);return n?'https://wa.me/'+n+'?text='+encodeURIComponent(fill(tpl,p,a)):''}
 
 /* stats */
-function done(pid){return S.appts.filter(function(a){return a.pid===pid&&a.status==='d'}).length}
+function done(pid){return ALL().filter(function(a){return a.pid===pid&&a.status==='d'}).length}
 function remaining(p){return p.total?(+p.total-done(p.id)):null}
-function lastDone(pid){var m='';S.appts.forEach(function(a){if(a.pid===pid&&a.status==='d'&&a.date>m)m=a.date});return m}
-function nextBooked(pid){var t=fmt(today()),m='';S.appts.forEach(function(a){if(a.pid===pid&&a.status==='b'&&a.date>=t&&(!m||a.date<m))m=a.date});return m}
+function lastDone(pid){var m='';ALL().forEach(function(a){if(a.pid===pid&&a.status==='d'&&a.date>m)m=a.date});return m}
+function nextBooked(pid){var t=fmt(today()),m='';ALL().forEach(function(a){if(a.pid===pid&&a.status==='b'&&a.date>=t&&(!m||a.date<m))m=a.date});return m}
 function cmpA(a,b){return(a.date+a.time)<(b.date+b.time)?-1:1}
 function matchQ(p){var q=$('q').value.trim().toLowerCase();if(!q)return true;if(!p)return false;return(p.name||'').toLowerCase().indexOf(q)>-1||String(p.phone||'').replace(/\s/g,'').indexOf(q.replace(/\s/g,''))>-1}
 
@@ -123,7 +125,7 @@ function apptHtml(a,showDate){
   var link=waLink(p,S.settings.tplRemind,a);
   var cls={b:'i',d:'ok',n:'b',c:'w'}[a.status];
   var h='<div class="item" data-aid="'+a.id+'"><div class="row"><div><div class="name">'+esc(a.time)+' • '+esc(p.name)+'</div>'+
-  '<div class="sub">'+SVC[a.svc]+(a.doc?' • د. '+esc(dname(a.doc)):'')+(showDate?' • '+dayName(a.date)+' '+a.date:'')+(a.note?' • '+esc(a.note):'')+'</div>'+(p.problem?'<div class="sub">الحالة: '+esc(p.problem)+'</div>':'')+(a.res?'<div class="sub">تم في الجلسة: '+esc(a.res)+'</div>':'')+
+  '<div class="sub">'+SVC[a.svc]+(a.doc?' • د. '+esc(dname(a.doc)):'')+(showDate?' • '+dayName(a.date)+' '+a.date:'')+(a.note?' • '+esc(a.note):'')+'</div>'+(p.problem?'<div class="sub">الحالة: '+esc(p.problem)+'</div>':'')+(a.res?'<div class="sub">تم في الجلسة: '+esc(a.res)+'</div>':'')+(function(){var pv=prevDone(a.pid,a.date);return pv&&a.status==='b'?'<div class="sub">آخر جلسة '+pv.date+(pv.doc?' مع د. '+esc(dname2(pv.doc)):'')+(pv.res?': '+esc(pv.res):'')+'</div>':''})()+
   '<div class="sub" dir="ltr" style="text-align:right">'+esc(p.phone||'—')+'</div></div><span class="badge '+cls+'">'+ST[a.status]+'</span></div>';
   var rem=remaining(p);if(rem!==null)h+='<div class="sub">متبقي من الباقة: '+rem+' جلسة'+(a.reminded?' • آخر تذكير '+esc(a.reminded):'')+'</div>';
   else if(a.reminded)h+='<div class="sub">آخر تذكير '+esc(a.reminded)+'</div>';
@@ -200,7 +202,7 @@ function patForm(p){
   '<label>الاسم</label><input id="p_name" value="'+esc(p.name)+'">'+
   '<label>رقم الموبايل</label><input id="p_phone" inputmode="tel" dir="ltr" style="text-align:right" value="'+esc(p.phone)+'" placeholder="01012345678">'+
   '<label>الخدمة</label><select id="p_svc">'+svcOpts(p.svc)+'</select>'+
-  '<label>العمر (اختياري)</label><input id="p_age" inputmode="numeric" value="'+esc(p.age)+'">'+'<label>نوع الحالة / المشكلة</label><input id="p_prob" value="'+esc(p.problem)+'" placeholder="مثلاً: ألم أسفل الظهر">'+'<label>الدكتور المسؤول</label><select id="p_doc">'+docOpts(p.doc,'بدون')+'</select>'+'<label>عدد جلسات الباقة (اختياري)</label><input id="p_total" inputmode="numeric" value="'+esc(p.total)+'" placeholder="مثلاً 10"><div class="hint">المتبقي = عدد الجلسات − الجلسات اللي اتعلمت «تم». لتجديد الباقة زوّد العدد.</div>'+
+  '<label>العمر (اختياري)</label><input id="p_age" inputmode="numeric" value="'+esc(p.age)+'">'+'<label>نوع الحالة / المشكلة</label><input id="p_prob" value="'+esc(p.problem)+'" placeholder="مثلاً: ألم أسفل الظهر">'+'<label>الدكتور الأساسي (ممكن يتغير في كل موعد)</label><select id="p_doc">'+docOpts(p.doc,'بدون')+'</select>'+'<label>عدد جلسات الباقة (اختياري)</label><input id="p_total" inputmode="numeric" value="'+esc(p.total)+'" placeholder="مثلاً 10"><div class="hint">المتبقي = عدد الجلسات − الجلسات اللي اتعلمت «تم». لتجديد الباقة زوّد العدد.</div>'+
   '<label>ملاحظة (اختياري)</label><input id="p_note" value="'+esc(p.note)+'">'+
   '<div class="btns"><button class="pri" id="p_save">حفظ</button><button id="p_cancel">إلغاء</button></div>'+
   (n?'':'<div class="btns"><button class="bad" id="p_del">حذف المريض وكل مواعيده</button></div>'));
@@ -222,7 +224,7 @@ function bookForm(pid,a){
   '<div class="hint" id="b_w" style="color:#92400e"></div>'+
   '<div class="btns"><button class="pri" id="b_save">حفظ</button><button id="b_cancel">إلغاء</button></div>'+
   (n?'':'<div class="btns"><button class="bad" id="b_del">حذف الموعد</button></div>'));
-  function chk(){var d=$('b_d').value,t=$('b_t').value;var c=S.appts.filter(function(x){return x.id!==a.id&&x.date===d&&x.time===t&&x.status==='b'&&x.doc===$('b_doc').value}).length;$('b_w').textContent=c?'⚠️ الدكتور ده عنده موعد تاني محجوز في نفس الوقت':''}
+  function chk(){var d=$('b_d').value,t=$('b_t').value;var c=S.appts.filter(function(x){return x.id!==a.id&&x.date===d&&x.time===t&&x.status==='b'&&x.doc===$('b_doc').value}).length;$('b_w').textContent=c?('ℹ️ الدكتور ده معاه '+c+' حالة تانية في نفس الوقت (عادي)'):''}
   $('b_d').onchange=chk;$('b_t').onchange=chk;$('b_doc').onchange=chk;chk();
   $('b_p').onchange=function(){var x=P(this.value);if(x){$('b_s').value=x.svc;$('b_doc').value=x.doc||'';chk()}};
   $('b_cancel').onclick=closeM;
@@ -315,11 +317,11 @@ function expForm(){
     var ph=$('x_ph').checked;
     var rows=[['التاريخ','الساعة','اسم المريض','العمر'].concat(ph?['الموبايل']:[],['نوع الحالة','الخدمة','رقم الجلسة','المتبقي بعد هذه الجلسة','آخر جلسة سابقة','ما تم في آخر جلسة / التمارين','مرات الغياب','ملاحظات','حالة الموعد'])];
     l.forEach(function(a){var p=P(a.pid);if(!p)return;var pv=prevDone(a.pid,a.date);
-      var nth=S.appts.filter(function(x){return x.pid===a.pid&&x.status==='d'&&(x.date+x.time)<(a.date+a.time)}).length+1;
+      var nth=ALL().filter(function(x){return x.pid===a.pid&&x.status==='d'&&(x.date+x.time)<(a.date+a.time)}).length+1;
       var rem=p.total?Math.max(+p.total-nth,0):'';
-      var ns=S.appts.filter(function(x){return x.pid===a.pid&&x.status==='n'}).length;
+      var ns=ALL().filter(function(x){return x.pid===a.pid&&x.status==='n'}).length;
       var notes=[a.note,p.note].filter(Boolean).join(' / ');
-      rows.push([dayName(a.date)+' '+a.date,a.time,p.name,p.age||''].concat(ph?[p.phone||'']:[],[p.problem||'',SVC[a.svc],p.total?(nth+' من '+p.total):nth,rem===''?'':rem,pv?pv.date:'—',pv?(pv.res||'—'):'—',ns,notes,ST[a.status]]))});
+      rows.push([dayName(a.date)+' '+a.date,a.time,p.name,p.age||''].concat(ph?[p.phone||'']:[],[p.problem||'',SVC[a.svc],p.total?(nth+' من '+p.total):nth,rem===''?'':rem,pv?pv.date:'—',pv?((pv.doc&&pv.doc!==a.doc?'(د. '+dname2(pv.doc)+') ':'')+(pv.res||'—')):'—',ns,notes,ST[a.status]]))});
     if(kind==='pdf'){printDoc(rows,dname(did),f,t);closeM();return}
     var name='clinic-'+dname(did).replace(/[^\w\u0600-\u06FF]+/g,'_')+'-'+f+'.xlsx';
     var blob=xlsx(rows,'د. '+dname(did));
