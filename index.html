@@ -53,7 +53,7 @@ nav button.on{color:var(--pri);font-weight:700}
 .chips{display:flex;gap:6px;margin-bottom:10px}
 .chips button{flex:1;padding:9px 4px;font-size:13px}.chips button.on{background:var(--pri);color:#fff;font-weight:700}
 #pa{display:none}
-@media print{@page{size:A4 landscape;margin:10mm}html,body{background:#fff!important;color:#000!important;padding:0!important}body>*:not(#pa){display:none!important}#pa{display:block!important;color:#000;font-size:10px}#pa h2{margin:0 0 4px}#pa table{width:100%;border-collapse:collapse}#pa th,#pa td{border:1px solid #444;padding:5px 6px;text-align:right;vertical-align:top}#pa th{background:#e6efe8}}
+@media print{@page{size:A4 landscape;margin:7mm}html,body{background:#fff!important;color:#000!important;padding:0!important}body>*:not(#pa){display:none!important}#pa{display:block!important;color:#000;font-size:11px;line-height:1.35}#pa h2{margin:0 0 4px}#pa table{width:100%;border-collapse:collapse;table-layout:fixed}#pa th,#pa td{border:1px solid #444;padding:4px 5px;text-align:right;vertical-align:top;overflow-wrap:anywhere}#pa th{font-size:10px}#pa td.nw{white-space:nowrap;overflow-wrap:normal}#pa tr{page-break-inside:avoid}#pa thead{display:table-header-group}#pa th{background:#e6efe8}}
 </style>
 </head>
 <body>
@@ -327,8 +327,9 @@ function expForm(){
     if(file&&navigator.canShare&&navigator.canShare({files:[file]})){navigator.share({files:[file],title:name}).catch(function(){})}
     else download(name,blob,null);
     closeM()}}
+function PW(n){var w=[8,5,11,4,10,7,6,6,8,15,5,10,5];if(n===14)w.splice(4,0,8);if(n!==w.length){w=[];for(var i=0;i<n;i++)w.push(100/n)}return w}
 function printDoc(rows,doc,f,t){var pa=$('pa');
-  pa.innerHTML='<h2>جدول مواعيد د. '+esc(doc)+'</h2><div style="margin-bottom:8px">من '+esc(f)+' إلى '+esc(t)+'</div><table><thead><tr>'+rows[0].map(function(h){return'<th>'+esc(h)+'</th>'}).join('')+'</tr></thead><tbody>'+rows.slice(1).map(function(r){return'<tr>'+r.map(function(c){return'<td>'+esc(c)+'</td>'}).join('')+'</tr>'}).join('')+'</tbody></table>';
+  pa.innerHTML='<h2>جدول مواعيد د. '+esc(doc)+'</h2><div style="margin-bottom:8px">من '+esc(f)+' إلى '+esc(t)+'</div><table><colgroup>'+PW(rows[0].length).map(function(w){return'<col style="width:'+w+'%">'}).join('')+'</colgroup><thead><tr>'+rows[0].map(function(h){return'<th>'+esc(h)+'</th>'}).join('')+'</tr></thead><tbody>'+rows.slice(1).map(function(r){return'<tr>'+r.map(function(c,i){var v=String(c==null?'':c);if(i===0){var m=/^(\S+)\s+(\d{4}-\d{2}-\d{2})$/.exec(v);if(m)return'<td class="nw">'+esc(m[1])+'<br>'+esc(m[2])+'</td>'}return'<td'+(/^[\d:\-\s]*$/.test(v)?' class="nw"':'')+'>'+esc(v)+'</td>'}).join('')+'</tr>'}).join('')+'</tbody></table>';
   var done=function(){pa.innerHTML='';window.removeEventListener('afterprint',done)};window.addEventListener('afterprint',done);
   setTimeout(function(){window.print()},150)}
 /* events */
