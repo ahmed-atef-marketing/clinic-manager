@@ -53,7 +53,7 @@ nav button.on{color:var(--pri);font-weight:700}
 .chips{display:flex;gap:6px;margin-bottom:10px}
 .chips button{flex:1;padding:9px 4px;font-size:13px}.chips button.on{background:var(--pri);color:#fff;font-weight:700}
 #pa{display:none}
-@media print{@page{size:A4 landscape;margin:12mm}html,body{background:#fff!important;color:#000!important;padding:0!important}body>*:not(#pa){display:none!important}#pa{display:block!important;color:#000;font-size:12px}#pa h2{margin:0 0 4px}#pa table{width:100%;border-collapse:collapse}#pa th,#pa td{border:1px solid #444;padding:5px 6px;text-align:right;vertical-align:top}#pa th{background:#e6efe8}}
+@media print{@page{size:A4 landscape;margin:10mm}html,body{background:#fff!important;color:#000!important;padding:0!important}body>*:not(#pa){display:none!important}#pa{display:block!important;color:#000;font-size:10px}#pa h2{margin:0 0 4px}#pa table{width:100%;border-collapse:collapse}#pa th,#pa td{border:1px solid #444;padding:5px 6px;text-align:right;vertical-align:top}#pa th{background:#e6efe8}}
 </style>
 </head>
 <body>
@@ -200,13 +200,13 @@ function patForm(p){
   '<label>الاسم</label><input id="p_name" value="'+esc(p.name)+'">'+
   '<label>رقم الموبايل</label><input id="p_phone" inputmode="tel" dir="ltr" style="text-align:right" value="'+esc(p.phone)+'" placeholder="01012345678">'+
   '<label>الخدمة</label><select id="p_svc">'+svcOpts(p.svc)+'</select>'+
-  '<label>نوع الحالة / المشكلة</label><input id="p_prob" value="'+esc(p.problem)+'" placeholder="مثلاً: ألم أسفل الظهر">'+'<label>الدكتور المسؤول</label><select id="p_doc">'+docOpts(p.doc,'بدون')+'</select>'+'<label>عدد جلسات الباقة (اختياري)</label><input id="p_total" inputmode="numeric" value="'+esc(p.total)+'" placeholder="مثلاً 10"><div class="hint">المتبقي = عدد الجلسات − الجلسات اللي اتعلمت «تم». لتجديد الباقة زوّد العدد.</div>'+
+  '<label>العمر (اختياري)</label><input id="p_age" inputmode="numeric" value="'+esc(p.age)+'">'+'<label>نوع الحالة / المشكلة</label><input id="p_prob" value="'+esc(p.problem)+'" placeholder="مثلاً: ألم أسفل الظهر">'+'<label>الدكتور المسؤول</label><select id="p_doc">'+docOpts(p.doc,'بدون')+'</select>'+'<label>عدد جلسات الباقة (اختياري)</label><input id="p_total" inputmode="numeric" value="'+esc(p.total)+'" placeholder="مثلاً 10"><div class="hint">المتبقي = عدد الجلسات − الجلسات اللي اتعلمت «تم». لتجديد الباقة زوّد العدد.</div>'+
   '<label>ملاحظة (اختياري)</label><input id="p_note" value="'+esc(p.note)+'">'+
   '<div class="btns"><button class="pri" id="p_save">حفظ</button><button id="p_cancel">إلغاء</button></div>'+
   (n?'':'<div class="btns"><button class="bad" id="p_del">حذف المريض وكل مواعيده</button></div>'));
   $('p_cancel').onclick=closeM;
   $('p_save').onclick=function(){var name=$('p_name').value.trim();if(!name){alert('اكتب الاسم');return}
-    var o=n?{id:uid()}:p;o.name=name;o.phone=$('p_phone').value.trim();o.svc=$('p_svc').value;o.total=$('p_total').value.replace(/\D/g,'');o.note=$('p_note').value.trim();o.problem=$('p_prob').value.trim();o.doc=$('p_doc').value;
+    var o=n?{id:uid()}:p;o.name=name;o.phone=$('p_phone').value.trim();o.svc=$('p_svc').value;o.total=$('p_total').value.replace(/\D/g,'');o.note=$('p_note').value.trim();o.problem=$('p_prob').value.trim();o.age=$('p_age').value.replace(/\D/g,'');o.doc=$('p_doc').value;
     if(n)S.patients.push(o);save();closeM();render()};
   if(!n)$('p_del').onclick=function(){if(confirm('تحذف '+p.name+' وكل مواعيده؟')){S.patients=S.patients.filter(function(x){return x.id!==p.id});S.appts=S.appts.filter(function(a){return a.pid!==p.id});save();closeM();render()}}}
 function bookForm(pid,a){
@@ -291,7 +291,7 @@ function xe(v){return String(v==null?'':v).replace(/[&<>]/g,function(c){return{'
 function colL(i){return String.fromCharCode(65+i)}
 function xlsx(rows,sheetName){
   var sd=rows.map(function(r,ri){return'<row r="'+(ri+1)+'">'+r.map(function(v,ci){return'<c r="'+colL(ci)+(ri+1)+'" t="inlineStr"'+(ri===0?' s="1"':'')+'><is><t xml:space="preserve">'+xe(v)+'</t></is></c>'}).join('')+'</row>'}).join('');
-  var widths=[12,8,22,18,12,14,40,14];
+  var widths=[18,8,20,8,14,18,12,10,12,14,40,10,24,12];
   var cols='<cols>'+rows[0].map(function(_,i){return'<col min="'+(i+1)+'" max="'+(i+1)+'" width="'+(widths[i]||16)+'" customWidth="1"/>'}).join('')+'</cols>';
   var X='<?xml version="1.0" encoding="UTF-8" standalone="yes"?>';
   return zip([
@@ -305,15 +305,21 @@ function expForm(){
   var docs=S.settings.docs||[];if(!docs.length){alert('ضيف الأطباء من الإعدادات الأول');return}
   openM('<h3 style="margin-top:0">شيت لدكتور</h3><label>الدكتور</label><select id="x_doc">'+docOpts(docF)+'</select>'+
    '<div class="g2"><div><label>من</label><input id="x_f" type="date" value="'+fmt(today())+'"></div><div><label>إلى</label><input id="x_t" type="date" value="'+fmt(addDays(today(),7))+'"></div></div>'+
-   '<div class="hint">الشيت فيه: التاريخ، الساعة، اسم المريض، نوع الحالة، الخدمة، تاريخ آخر جلسة قبلها، وما تم فيها من تمارين. من غير رقم الموبايل. المواعيد الملغية مش بتظهر.</div>'+
+   '<label style="display:flex;gap:8px;align-items:center"><input type="checkbox" id="x_ph" style="width:auto"> إضافة رقم موبايل المريض للشيت</label><div class="hint">الشيت فيه: التاريخ والساعة، الاسم، العمر، نوع الحالة، الخدمة، رقم الجلسة، المتبقي من الباقة بعد الجلسة، آخر جلسة قبلها وما تم فيها من تمارين، عدد مرات الغياب، الملاحظات، وحالة الموعد. رقم الموبايل مش بيتضاف إلا لو علّمت عليه. المواعيد الملغية مش بتظهر.</div>'+
    '<div class="btns"><button class="pri" id="x_go">📊 Excel</button><button class="pri" id="x_pdf">📄 PDF</button></div><div class="btns"><button id="x_cancel">إلغاء</button></div><div class="hint">PDF: هتفتح شاشة الطباعة، اختار «حفظ كـ PDF» أو شارك من آيفون (اضغط مشاركة ثم احفظ في الملفات أو ابعتها واتساب).</div>');
   $('x_cancel').onclick=closeM;
   $('x_pdf').onclick=function(){exportDoc('pdf')};$('x_go').onclick=function(){exportDoc('xlsx')};
   function exportDoc(kind){var did=$('x_doc').value,f=$('x_f').value,t=$('x_t').value;if(!did||!f||!t){alert('اختار الدكتور والتواريخ');return}
     var l=S.appts.filter(function(a){return a.doc===did&&a.status!=='c'&&a.date>=f&&a.date<=t}).sort(cmpA);
     if(!l.length){alert('مفيش مواعيد لدكتور ده في الفترة دي');return}
-    var rows=[['التاريخ','الساعة','اسم المريض','نوع الحالة','الخدمة','آخر جلسة سابقة','ما تم في آخر جلسة / التمارين','حالة الموعد']];
-    l.forEach(function(a){var p=P(a.pid);if(!p)return;var pv=prevDone(a.pid,a.date);rows.push([dayName(a.date)+' '+a.date,a.time,p.name,p.problem||'',SVC[a.svc],pv?pv.date:'—',pv?(pv.res||'—'):'—',ST[a.status]])});
+    var ph=$('x_ph').checked;
+    var rows=[['التاريخ','الساعة','اسم المريض','العمر'].concat(ph?['الموبايل']:[],['نوع الحالة','الخدمة','رقم الجلسة','المتبقي بعد هذه الجلسة','آخر جلسة سابقة','ما تم في آخر جلسة / التمارين','مرات الغياب','ملاحظات','حالة الموعد'])];
+    l.forEach(function(a){var p=P(a.pid);if(!p)return;var pv=prevDone(a.pid,a.date);
+      var nth=S.appts.filter(function(x){return x.pid===a.pid&&x.status==='d'&&(x.date+x.time)<(a.date+a.time)}).length+1;
+      var rem=p.total?Math.max(+p.total-nth,0):'';
+      var ns=S.appts.filter(function(x){return x.pid===a.pid&&x.status==='n'}).length;
+      var notes=[a.note,p.note].filter(Boolean).join(' / ');
+      rows.push([dayName(a.date)+' '+a.date,a.time,p.name,p.age||''].concat(ph?[p.phone||'']:[],[p.problem||'',SVC[a.svc],p.total?(nth+' من '+p.total):nth,rem===''?'':rem,pv?pv.date:'—',pv?(pv.res||'—'):'—',ns,notes,ST[a.status]]))});
     if(kind==='pdf'){printDoc(rows,dname(did),f,t);closeM();return}
     var name='clinic-'+dname(did).replace(/[^\w\u0600-\u06FF]+/g,'_')+'-'+f+'.xlsx';
     var blob=xlsx(rows,'د. '+dname(did));
