@@ -1,0 +1,304 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="العيادة">
+<meta name="theme-color" content="#0f1f24">
+<meta name="robots" content="noindex,nofollow">
+<title>حجوزات العيادة</title>
+<style>
+:root{--bg:#0f1f24;--card:#18303a;--card2:#21404c;--tx:#f1f5f9;--mut:#9fb3bb;--ok:#22c55e;--warn:#f59e0b;--bad:#ef4444;--pri:#14b8a6;--line:#2c4a56}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--tx);font-family:-apple-system,"Segoe UI",Tahoma,Arial,sans-serif;font-size:16px}
+body{padding-bottom:calc(84px + env(safe-area-inset-bottom))}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(10px + env(safe-area-inset-top)) 14px 8px;border-bottom:1px solid var(--line)}
+h1{font-size:18px;margin:0 0 8px}
+input,select,textarea,button{font:inherit;color:var(--tx)}
+input,select,textarea{width:100%;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:11px 12px;font-size:16px}
+textarea{min-height:80px}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+button{border:0;border-radius:10px;padding:11px 14px;background:var(--card2);cursor:pointer}
+button.pri{background:var(--pri);color:#032a26;font-weight:700}
+button.ok{background:var(--ok);color:#04210e;font-weight:700}
+button.bad{background:#7f1d1d}
+main{padding:12px 14px}
+.item{background:var(--card);border-radius:14px;padding:12px;margin-bottom:10px}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.name{font-weight:700;font-size:17px}
+.sub{color:var(--mut);font-size:13px;margin-top:2px}
+.badge{font-size:12px;padding:3px 9px;border-radius:99px;white-space:nowrap;background:var(--card2)}
+.badge.ok{background:#14532d;color:#bbf7d0}.badge.w{background:#78350f;color:#fde68a}.badge.b{background:#7f1d1d;color:#fecaca}.badge.i{background:#134e4a;color:#99f6e4}
+.acts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:10px}
+.acts.two{grid-template-columns:1fr 1fr 44px}
+.acts a{display:block;text-align:center;text-decoration:none;border-radius:10px;padding:11px 6px;background:#16a34a;color:#fff;font-weight:700}
+.acts button{padding:11px 4px;font-size:14px}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#0a1619;border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:6}
+nav button{flex:1;background:none;border-radius:0;padding:12px 2px;font-size:12px;color:var(--mut)}
+nav button.on{color:var(--pri);font-weight:700}
+.banner{background:#422006;border:1px solid #92400e;color:#fde68a;border-radius:12px;padding:10px;margin-bottom:12px;font-size:14px}
+.empty{text-align:center;color:var(--mut);padding:30px 10px}
+.modal{position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:20;display:none;align-items:flex-end}
+.modal.show{display:flex}
+.sheet{background:var(--bg);width:100%;max-height:92vh;overflow:auto;border-radius:18px 18px 0 0;padding:16px 16px calc(20px + env(safe-area-inset-bottom))}
+.g2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.btns{display:flex;gap:8px;margin-top:14px}.btns button{flex:1}
+.hint{font-size:12px;color:var(--mut);margin-top:4px;line-height:1.6}
+.card{background:var(--card);border-radius:14px;padding:12px;margin-bottom:12px}
+.card h3{margin:0 0 6px;font-size:16px}
+.day{font-weight:700;color:var(--pri);margin:14px 2px 8px}
+.chips{display:flex;gap:6px;margin-bottom:10px}
+.chips button{flex:1;padding:9px 4px;font-size:13px}.chips button.on{background:var(--pri);color:#032a26;font-weight:700}
+</style>
+</head>
+<body>
+<header>
+  <h1>🩺 حجوزات ومتابعة العيادة</h1>
+  <input id="q" type="search" placeholder="ابحث بالاسم أو الرقم" autocomplete="off">
+</header>
+<main id="main"></main>
+<nav>
+  <button data-t="today" class="on">اليوم</button>
+  <button data-t="upcoming">القادمة</button>
+  <button data-t="patients">المرضى</button>
+  <button data-t="follow">متابعة</button>
+  <button data-t="settings">الإعدادات</button>
+</nav>
+<div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
+<input type="file" id="file" accept=".csv,.json,text/csv,application/json,.txt" style="display:none">
+
+<script>
+(function(){
+'use strict';
+var KEY='clinic_v1';
+var SVC={pt:'علاج طبيعي',wl:'تخسيس'};
+var ST={b:'محجوز',d:'تم',n:'لم يحضر',c:'ملغي'};
+var DAYS=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
+var DEF={cc:'20',followDays:14,lastBackup:'',
+ tplRemind:'أهلاً {name} 👋\nتذكير بموعد جلستك ({service}) يوم {day} {date} الساعة {time}. لو محتاج تغيّر الميعاد قولنا. 🙏',
+ tplFollow:'أهلاً {name} 👋\nعاملين إيه؟ عايزين نطمن عليك ونحجزلك الجلسة الجاية. تحب نحدد ميعاد؟ 💪'};
+var S={patients:[],appts:[],settings:JSON.parse(JSON.stringify(DEF))};
+var tab='today',range='all';
+
+function load(){try{var r=localStorage.getItem(KEY);if(r){var o=JSON.parse(r);S.patients=o.patients||[];S.appts=o.appts||[];S.settings=Object.assign({},DEF,o.settings||{})}}catch(e){}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){alert('تعذر الحفظ على الجهاز. خد نسخة احتياطية فوراً.')}}
+function uid(){return Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
+function $(id){return document.getElementById(id)}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+function pad(n){return n<10?'0'+n:''+n}
+function fmt(d){return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
+function parse(s){var m=/^(\d{4})-(\d{1,2})-(\d{1,2})$/.exec(s||'');return m?new Date(+m[1],+m[2]-1,+m[3]):null}
+function today(){var d=new Date();return new Date(d.getFullYear(),d.getMonth(),d.getDate())}
+function addDays(d,n){return new Date(d.getFullYear(),d.getMonth(),d.getDate()+n)}
+function dayName(s){var d=parse(s);return d?DAYS[d.getDay()]:''}
+function P(id){for(var i=0;i<S.patients.length;i++)if(S.patients[i].id===id)return S.patients[i]}
+function waNum(p){
+  var d=String(p||'').replace(/[٠-٩]/g,function(c){return'٠١٢٣٤٥٦٧٨٩'.indexOf(c)}).replace(/[^\d+]/g,'');
+  if(!d)return'';if(d.indexOf('+')===0)return d.slice(1).replace(/\D/g,'');
+  if(d.indexOf('00')===0)return d.slice(2);if(d.charAt(0)==='0')return S.settings.cc+d.slice(1);return d}
+function fill(t,p,a){return t.replace(/\{name\}/g,p.name).replace(/\{service\}/g,a?SVC[a.svc]:SVC[p.svc]).replace(/\{date\}/g,a?a.date:'').replace(/\{day\}/g,a?dayName(a.date):'').replace(/\{time\}/g,a?a.time:'')}
+function waLink(p,tpl,a){var n=waNum(p.phone);return n?'https://wa.me/'+n+'?text='+encodeURIComponent(fill(tpl,p,a)):''}
+
+/* stats */
+function done(pid){return S.appts.filter(function(a){return a.pid===pid&&a.status==='d'}).length}
+function remaining(p){return p.total?(+p.total-done(p.id)):null}
+function lastDone(pid){var m='';S.appts.forEach(function(a){if(a.pid===pid&&a.status==='d'&&a.date>m)m=a.date});return m}
+function nextBooked(pid){var t=fmt(today()),m='';S.appts.forEach(function(a){if(a.pid===pid&&a.status==='b'&&a.date>=t&&(!m||a.date<m))m=a.date});return m}
+function cmpA(a,b){return(a.date+a.time)<(b.date+b.time)?-1:1}
+function matchQ(p){var q=$('q').value.trim().toLowerCase();if(!q)return true;if(!p)return false;return(p.name||'').toLowerCase().indexOf(q)>-1||String(p.phone||'').replace(/\s/g,'').indexOf(q.replace(/\s/g,''))>-1}
+
+/* render */
+function apptHtml(a,showDate){
+  var p=P(a.pid);if(!p)return'';
+  var link=waLink(p,S.settings.tplRemind,a);
+  var cls={b:'i',d:'ok',n:'b',c:'w'}[a.status];
+  var h='<div class="item" data-aid="'+a.id+'"><div class="row"><div><div class="name">'+esc(a.time)+' • '+esc(p.name)+'</div>'+
+  '<div class="sub">'+SVC[a.svc]+(showDate?' • '+dayName(a.date)+' '+a.date:'')+(a.note?' • '+esc(a.note):'')+'</div>'+
+  '<div class="sub" dir="ltr" style="text-align:right">'+esc(p.phone||'—')+'</div></div><span class="badge '+cls+'">'+ST[a.status]+'</span></div>';
+  var rem=remaining(p);if(rem!==null)h+='<div class="sub">متبقي من الباقة: '+rem+' جلسة'+(a.reminded?' • آخر تذكير '+esc(a.reminded):'')+'</div>';
+  else if(a.reminded)h+='<div class="sub">آخر تذكير '+esc(a.reminded)+'</div>';
+  h+='<div class="acts"><button class="ok" data-a="done">✔ تم</button><button data-a="noshow">✖ لم يحضر</button><button data-a="cancel">إلغاء</button></div>'+
+  '<div class="acts two"><button data-a="resched">📅 تغيير</button>'+(link?'<a href="'+link+'" target="_blank" rel="noopener" data-a="wa">💬 تذكير</a>':'<button disabled>لا يوجد رقم</button>')+'<button data-a="edita">⋯</button></div></div>';
+  return h}
+function patHtml(p){
+  var rem=remaining(p),nb=nextBooked(p.id),ld=lastDone(p.id),link=waLink(p,S.settings.tplFollow);
+  return'<div class="item" data-pid="'+p.id+'"><div class="row"><div><div class="name">'+esc(p.name)+'</div>'+
+  '<div class="sub" dir="ltr" style="text-align:right">'+esc(p.phone||'—')+'</div>'+
+  '<div class="sub">'+SVC[p.svc]+(rem!==null?' • متبقي '+rem+' جلسة':'')+'</div>'+
+  '<div class="sub">آخر جلسة: '+(ld||'—')+' • الجاية: '+(nb||'غير محجوز')+'</div></div>'+(rem!==null&&rem<=1?'<span class="badge b">الباقة تخلص</span>':'')+'</div>'+
+  '<div class="acts two"><button class="pri" data-a="book">📅 حجز</button>'+(link?'<a href="'+link+'" target="_blank" rel="noopener" data-a="wafollow">💬 متابعة</a>':'<button disabled>لا يوجد رقم</button>')+'<button data-a="editp">⋯</button></div></div>'}
+
+function render(){
+  var navs=document.querySelectorAll('nav button');for(var i=0;i<navs.length;i++)navs[i].className=navs[i].dataset.t===tab?'on':'';
+  var h='',lb=S.settings.lastBackup,old=!lb||(today()-parse(lb))/86400000>7;
+  if(tab==='settings')return renderSettings();
+  if((S.patients.length||S.appts.length)&&old)h+='<div class="banner">⚠️ البيانات محفوظة على جهازك بس. '+(lb?'آخر نسخة احتياطية '+lb+'.':'لسه ماعملتش نسخة احتياطية.')+' روح الإعدادات واضغط «نسخة احتياطية».</div>';
+  var t=fmt(today());
+  if(tab==='today'){
+    var l=S.appts.filter(function(a){return a.date===t&&a.status!=='c'&&matchQ(P(a.pid))}).sort(cmpA);
+    h+='<div class="row" style="margin-bottom:10px"><div class="day" style="margin:0">'+dayName(t)+' '+t+'</div><button class="pri" data-a="newbook">➕ حجز</button></div>';
+    var c={b:0,d:0,n:0};l.forEach(function(a){if(c[a.status]!==undefined)c[a.status]++});
+    h+='<div class="sub" style="margin-bottom:10px">'+l.length+' موعد • تم '+c.d+' • لسه '+c.b+' • لم يحضر '+c.n+'</div>';
+    h+=l.length?l.map(function(a){return apptHtml(a,false)}).join(''):'<div class="empty">مفيش مواعيد النهاردة</div>';
+  }else if(tab==='upcoming'){
+    var tm=fmt(addDays(today(),1)),days=range==='tom'?1:(range==='week'?7:30);
+    var end=fmt(addDays(today(),range==='tom'?1:days));
+    var from=range==='tom'?tm:t;
+    var l2=S.appts.filter(function(a){return a.status==='b'&&a.date>=from&&a.date<=end&&matchQ(P(a.pid))}).sort(cmpA);
+    h+='<div class="chips"><button data-r="tom" class="'+(range==='tom'?'on':'')+'">بكرة</button><button data-r="week" class="'+(range==='week'?'on':'')+'">7 أيام</button><button data-r="all" class="'+(range==='all'?'on':'')+'">30 يوم</button></div>';
+    var last='';
+    h+=l2.length?l2.map(function(a){var x='';if(a.date!==last){x='<div class="day">'+dayName(a.date)+' '+a.date+'</div>';last=a.date}return x+apptHtml(a,false)}).join(''):'<div class="empty">مفيش حجوزات في الفترة دي</div>';
+    if(range==='tom'&&l2.length)h+='<div class="hint">اضغط «تذكير» تحت كل موعد لتبعت رسالة واتساب جاهزة.</div>';
+  }else if(tab==='patients'){
+    var lp=S.patients.filter(matchQ).sort(function(a,b){return a.name.localeCompare(b.name,'ar')});
+    h+='<div style="margin-bottom:10px"><button class="pri" style="width:100%" data-a="addp">➕ إضافة مريض</button></div><div class="sub" style="margin-bottom:8px">إجمالي المرضى: '+S.patients.length+'</div>';
+    h+=lp.length?lp.slice(0,100).map(patHtml).join(''):'<div class="empty">'+(S.patients.length?'مفيش نتائج':'لسه مفيش مرضى. أضف مريض أو استورد CSV من الإعدادات.')+'</div>';
+    if(lp.length>100)h+='<div class="empty">معروض أول 100 من '+lp.length+'. استخدم البحث.</div>';
+  }else if(tab==='follow'){
+    var fd=+S.settings.followDays||14,lim=fmt(addDays(today(),-fd));
+    var lf=S.patients.filter(function(p){if(!matchQ(p))return false;if(nextBooked(p.id))return false;var ld=lastDone(p.id);var rem=remaining(p);return(ld&&ld<=lim)||(rem!==null&&rem>=1&&!ld)||(rem!==null&&rem<=0&&ld)}).sort(function(a,b){return(lastDone(a.id)||'')<(lastDone(b.id)||'')?-1:1});
+    h+='<div class="hint" style="margin-bottom:10px">مرضى مفيش لهم حجز جاي وآخر جلسة لهم من '+fd+' يوم أو أكتر (أو خلصت باقتهم). تقدر تغيّر المدة من الإعدادات.</div>';
+    h+=lf.length?lf.map(patHtml).join(''):'<div class="empty">مفيش حد محتاج متابعة 👌</div>';
+  }
+  $('main').innerHTML=h}
+
+function renderSettings(){
+  var s=S.settings;
+  $('main').innerHTML='<div class="card"><h3>رسائل الواتساب</h3><div class="hint">المتغيرات: {name} الاسم، {service} الخدمة، {day} اليوم، {date} التاريخ، {time} الساعة.</div>'+
+  '<label>رسالة تذكير بالموعد</label><textarea data-tpl="tplRemind">'+esc(s.tplRemind)+'</textarea>'+
+  '<label>رسالة المتابعة</label><textarea data-tpl="tplFollow">'+esc(s.tplFollow)+'</textarea>'+
+  '<label>كود الدولة للأرقام اللي بتبدأ بصفر</label><input inputmode="numeric" data-cc value="'+esc(s.cc)+'"><div class="hint">20 = مصر، 966 = السعودية.</div>'+
+  '<label>المتابعة بعد كام يوم من آخر جلسة</label><input inputmode="numeric" data-fd value="'+esc(s.followDays)+'"></div>'+
+  '<div class="card"><h3>نسخ احتياطي واستيراد</h3>'+
+  '<div class="btns" style="margin-top:0"><button class="pri" data-a="bk">⬇️ نسخة احتياطية كاملة (JSON)</button></div>'+
+  '<div class="btns"><button data-a="restore">⬆️ استرجاع نسخة احتياطية</button></div>'+
+  '<div class="hint">النسخة الاحتياطية فيها المرضى والمواعيد والإعدادات. الاسترجاع بيدمج مع الموجود من غير تكرار. آخر نسخة: '+(s.lastBackup||'لا يوجد')+'</div>'+
+  '<div class="btns"><button data-a="expcsv">تصدير المرضى CSV</button><button data-a="impcsv">استيراد مرضى CSV</button></div>'+
+  '<div class="hint">أعمدة CSV: الاسم، الموبايل، الخدمة (علاج طبيعي / تخسيس)، عدد جلسات الباقة. الاستيراد بيتطابق بالموبايل ومبيكررش.</div>'+
+  '<div class="btns"><button data-a="tmpl">تحميل ملف نموذج فاضي</button></div></div>'+
+  '<div class="card"><h3>الخصوصية</h3><div class="hint">بيانات المرضى والمواعيد محفوظة داخل المتصفح على جهازك فقط. مش بتترفع على أي سيرفر. لو مسحت بيانات سفاري بتتمسح، فاعمل نسخة احتياطية كل أسبوع. على الآيفون: مشاركة ثم «إضافة إلى الشاشة الرئيسية». ملحوظة: ما تكتبش تفاصيل طبية حساسة في الملاحظات.</div>'+
+  '<div class="btns"><button class="bad" data-a="wipe">🗑️ مسح كل البيانات من الجهاز</button></div></div>'}
+
+/* modal + forms */
+function openM(h){$('sheet').innerHTML=h;$('modal').className='modal show'}
+function closeM(){$('modal').className='modal'}
+function svcOpts(sel){return Object.keys(SVC).map(function(k){return'<option value="'+k+'"'+(k===sel?' selected':'')+'>'+SVC[k]+'</option>'}).join('')}
+function patForm(p){
+  var n=!p;p=p||{svc:'pt'};
+  openM('<h3 style="margin-top:0">'+(n?'إضافة مريض':'تعديل مريض')+'</h3>'+
+  '<label>الاسم</label><input id="p_name" value="'+esc(p.name)+'">'+
+  '<label>رقم الموبايل</label><input id="p_phone" inputmode="tel" dir="ltr" style="text-align:right" value="'+esc(p.phone)+'" placeholder="01012345678">'+
+  '<label>الخدمة</label><select id="p_svc">'+svcOpts(p.svc)+'</select>'+
+  '<label>عدد جلسات الباقة (اختياري)</label><input id="p_total" inputmode="numeric" value="'+esc(p.total)+'" placeholder="مثلاً 10"><div class="hint">المتبقي = عدد الجلسات − الجلسات اللي اتعلمت «تم». لتجديد الباقة زوّد العدد.</div>'+
+  '<label>ملاحظة (اختياري)</label><input id="p_note" value="'+esc(p.note)+'">'+
+  '<div class="btns"><button class="pri" id="p_save">حفظ</button><button id="p_cancel">إلغاء</button></div>'+
+  (n?'':'<div class="btns"><button class="bad" id="p_del">حذف المريض وكل مواعيده</button></div>'));
+  $('p_cancel').onclick=closeM;
+  $('p_save').onclick=function(){var name=$('p_name').value.trim();if(!name){alert('اكتب الاسم');return}
+    var o=n?{id:uid()}:p;o.name=name;o.phone=$('p_phone').value.trim();o.svc=$('p_svc').value;o.total=$('p_total').value.replace(/\D/g,'');o.note=$('p_note').value.trim();
+    if(n)S.patients.push(o);save();closeM();render()};
+  if(!n)$('p_del').onclick=function(){if(confirm('تحذف '+p.name+' وكل مواعيده؟')){S.patients=S.patients.filter(function(x){return x.id!==p.id});S.appts=S.appts.filter(function(a){return a.pid!==p.id});save();closeM();render()}}}
+function bookForm(pid,a){
+  if(!S.patients.length){alert('أضف مريض الأول من تبويب المرضى');return}
+  var n=!a;a=a||{pid:pid,date:fmt(addDays(today(),pid?1:0)),time:'12:00',status:'b'};
+  var p=P(a.pid);a.svc=a.svc||(p?p.svc:'pt');
+  var opts='<option value="">اختار المريض</option>'+S.patients.slice().sort(function(x,y){return x.name.localeCompare(y.name,'ar')}).map(function(x){return'<option value="'+x.id+'"'+(x.id===a.pid?' selected':'')+'>'+esc(x.name)+'</option>'}).join('');
+  openM('<h3 style="margin-top:0">'+(n?'حجز موعد':'تعديل موعد')+'</h3>'+
+  '<label>المريض</label><select id="b_p">'+opts+'</select>'+
+  '<div class="g2"><div><label>التاريخ</label><input id="b_d" type="date" value="'+esc(a.date)+'"></div><div><label>الساعة</label><input id="b_t" type="time" value="'+esc(a.time)+'"></div></div>'+
+  '<label>الخدمة</label><select id="b_s">'+svcOpts(a.svc)+'</select>'+
+  '<label>ملاحظة (اختياري)</label><input id="b_n" value="'+esc(a.note)+'">'+
+  '<div class="hint" id="b_w" style="color:#fde68a"></div>'+
+  '<div class="btns"><button class="pri" id="b_save">حفظ</button><button id="b_cancel">إلغاء</button></div>'+
+  (n?'':'<div class="btns"><button class="bad" id="b_del">حذف الموعد</button></div>'));
+  function chk(){var d=$('b_d').value,t=$('b_t').value;var c=S.appts.filter(function(x){return x.id!==a.id&&x.date===d&&x.time===t&&x.status==='b'}).length;$('b_w').textContent=c?'⚠️ فيه موعد تاني محجوز في نفس الوقت':''}
+  $('b_d').onchange=chk;$('b_t').onchange=chk;chk();
+  $('b_p').onchange=function(){var x=P(this.value);if(x)$('b_s').value=x.svc};
+  $('b_cancel').onclick=closeM;
+  $('b_save').onclick=function(){var pid2=$('b_p').value;if(!pid2){alert('اختار المريض');return}if(!$('b_d').value||!$('b_t').value){alert('حدد التاريخ والساعة');return}
+    var o=n?{id:uid(),status:'b'}:a;o.pid=pid2;o.date=$('b_d').value;o.time=$('b_t').value;o.svc=$('b_s').value;o.note=$('b_n').value.trim();
+    if(!n&&(o.date!==a.date||o.time!==a.time))o.reminded='';
+    if(n)S.appts.push(o);save();closeM();render()};
+  if(!n)$('b_del').onclick=function(){if(confirm('تحذف الموعد؟')){S.appts=S.appts.filter(function(x){return x.id!==a.id});save();closeM();render()}}}
+
+/* CSV / JSON */
+function toCsv(rows){return'\ufeff'+rows.map(function(r){return r.map(function(v){v=String(v==null?'':v);return/[",\n\r]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v}).join(',')}).join('\r\n')}
+function parseCsv(t){t=t.replace(/^\ufeff/,'');var l0=t.split('\n')[0],sep=(l0.split(';').length>l0.split(',').length)?';':',';
+  var rows=[],row=[],f='',q=false;
+  for(var i=0;i<t.length;i++){var c=t[i];
+    if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c==='"')q=true;else if(c===sep){row.push(f);f=''}
+    else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;row.push(f);f='';if(row.some(function(x){return x.trim()}))rows.push(row);row=[]}
+    else f+=c}
+  row.push(f);if(row.some(function(x){return x.trim()}))rows.push(row);return rows}
+function download(name,text,type){var b=new Blob([text],{type:type||'text/csv;charset=utf-8'});var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=name;document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},1000)}
+function normSvc(s){s=String(s||'');return/تخس|وزن|weight|wl/i.test(s)?'wl':'pt'}
+var importMode='';
+function impCsv(text){
+  var rows=parseCsv(text);if(rows.length<2){alert('الملف فاضي');return}
+  var hd=rows[0].map(function(x){return x.trim().toLowerCase()});
+  function col(rx,d){for(var i=0;i<hd.length;i++)if(rx.test(hd[i]))return i;return d}
+  var ci={n:col(/اسم|name/,0),p:col(/موبايل|رقم|هاتف|phone|mobile/,1),s:col(/خدمة|service/,2),t:col(/جلسات|باقة|total|sessions/,3)};
+  var by={};S.patients.forEach(function(p){if(p.phone)by[waNum(p.phone)]=p});
+  var dups=0;rows.slice(1).forEach(function(r){var ph=(r[ci.p]||'').trim();if(ph&&by[waNum(ph)])dups++});
+  var upd=dups?confirm('فيه '+dups+' مريض رقمهم موجود بالفعل.\nموافق = تحديث بياناتهم\nإلغاء = تخطيهم (من غير تكرار)'):false;
+  var add=0,u=0,sk=0;
+  rows.slice(1).forEach(function(r){var name=(r[ci.n]||'').trim();if(!name){sk++;return}
+    var phone=(r[ci.p]||'').trim(),svc=normSvc(r[ci.s]),tot=String(r[ci.t]||'').replace(/\D/g,'');
+    var ex=phone&&by[waNum(phone)];
+    if(ex){if(upd){ex.name=name;ex.svc=svc;if(tot)ex.total=tot;u++}else sk++}
+    else{var p={id:uid(),name:name,phone:phone,svc:svc,total:tot};S.patients.push(p);if(phone)by[waNum(phone)]=p;add++}});
+  save();render();alert('تم: '+add+' جديد، '+u+' تحديث، '+sk+' تم تخطيه')}
+function restore(text){
+  var o;try{o=JSON.parse(text)}catch(e){alert('الملف مش نسخة احتياطية صحيحة');return}
+  if(!o||!o.patients){alert('الملف مش نسخة احتياطية صحيحة');return}
+  var ids={};S.patients.forEach(function(p){ids[p.id]=1});var aids={};S.appts.forEach(function(a){aids[a.id]=1});
+  var pa=0,aa=0;
+  o.patients.forEach(function(p){if(!ids[p.id]){S.patients.push(p);pa++}});
+  (o.appts||[]).forEach(function(a){if(!aids[a.id]){S.appts.push(a);aa++}});
+  if(!S.settings.lastBackup&&o.settings)S.settings=Object.assign({},DEF,o.settings);
+  save();render();alert('تم الاسترجاع: '+pa+' مريض، '+aa+' موعد')}
+
+/* events */
+function setStatus(a,s){a.status=s;save();render()}
+document.addEventListener('click',function(e){
+  var t=e.target;
+  if(t.id==='modal'){closeM();return}
+  var nb=t.closest&&t.closest('nav button');if(nb){tab=nb.dataset.t;render();window.scrollTo(0,0);return}
+  var rb=t.closest&&t.closest('[data-r]');if(rb){range=rb.dataset.r;render();return}
+  var b=t.closest&&t.closest('[data-a]');if(!b)return;var act=b.dataset.a;
+  var ai=b.closest('.item'),a=null,p=null;
+  if(ai&&ai.dataset.aid)a=S.appts.filter(function(x){return x.id===ai.dataset.aid})[0];
+  if(ai&&ai.dataset.pid)p=P(ai.dataset.pid);
+  if(act==='newbook')bookForm();
+  else if(act==='book')bookForm(p.id);
+  else if(act==='addp')patForm();
+  else if(act==='editp')patForm(p);
+  else if(act==='edita'||act==='resched')bookForm(a.pid,a);
+  else if(act==='done')setStatus(a,a.status==='d'?'b':'d');
+  else if(act==='noshow')setStatus(a,a.status==='n'?'b':'n');
+  else if(act==='cancel'){if(confirm('تلغي الموعد؟'))setStatus(a,'c')}
+  else if(act==='wa'){a.reminded=fmt(today());save();setTimeout(render,300)}
+  else if(act==='wafollow'){}
+  else if(act==='bk'){download('clinic-backup-'+fmt(today())+'.json',JSON.stringify(S),'application/json');S.settings.lastBackup=fmt(today());save();render()}
+  else if(act==='restore'){importMode='json';$('file').click()}
+  else if(act==='impcsv'){importMode='csv';$('file').click()}
+  else if(act==='expcsv')download('clinic-patients-'+fmt(today())+'.csv',toCsv([['الاسم','الموبايل','الخدمة','عدد جلسات الباقة']].concat(S.patients.map(function(p){return[p.name,p.phone,SVC[p.svc],p.total||'']}))));
+  else if(act==='tmpl')download('clinic-template.csv',toCsv([['الاسم','الموبايل','الخدمة','عدد جلسات الباقة'],['مثال سارة','01012345678','علاج طبيعي','10']]));
+  else if(act==='wipe'){if(confirm('هتمسح كل المرضى والمواعيد والإعدادات من الجهاز. متأكد؟')&&confirm('آخر تأكيد: عملت نسخة احتياطية؟')){localStorage.removeItem(KEY);S={patients:[],appts:[],settings:JSON.parse(JSON.stringify(DEF))};render()}}
+});
+document.addEventListener('input',function(e){
+  var t=e.target;if(t.id==='q'){render();return}
+  if(t.dataset&&t.dataset.tpl){S.settings[t.dataset.tpl]=t.value;save()}
+  else if(t.hasAttribute&&t.hasAttribute('data-cc')){S.settings.cc=t.value.replace(/\D/g,'')||'20';save()}
+  else if(t.hasAttribute&&t.hasAttribute('data-fd')){S.settings.followDays=+t.value.replace(/\D/g,'')||14;save()}
+});
+$('file').addEventListener('change',function(){var f=this.files[0];if(!f)return;var r=new FileReader();r.onload=function(){importMode==='json'?restore(String(r.result)):impCsv(String(r.result))};r.readAsText(f,'utf-8');this.value=''});
+load();
+if(navigator.storage&&navigator.storage.persist)navigator.storage.persist();
+render();
+})();
+</script>
+</body>
+</html>
